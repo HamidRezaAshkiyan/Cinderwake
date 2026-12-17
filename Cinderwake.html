@@ -6,8 +6,20 @@
 const c=document.querySelector('canvas'),g=c.getContext('2d'),R=Math.random,{floor:F,sin:S,cos:C,hypot:H,atan2:A,min,max}=Math,
 gold='#ffbc59',white='#fff3ce',red='#ff5361',ice='#53eed9',ink='#100e24',lav='#bab6e2',purple='#ca8aff',tau=Math.PI*2
 let time=0,mode='home',p,wave,foes,shots,fx,items,kills,chain,ttl,stock,spawn,combo,shake,charge,choice=0,offers,lock=0,high=0,rank=0,wins=0,hard=false,muted=false
-try{[high,rank,wins]=JSON.parse(localStorage.cinder1)}catch{}
-function save(){high=max(high,kills);rank=max(rank,min(10,F(high/15)));try{localStorage.cinder1=JSON.stringify([high,rank,wins])}catch{}}
+let peak=0,checkpoint=null,stage=1,depth=0
+try{[high,rank,wins,peak=0]=JSON.parse(localStorage.cinder1)}catch{}
+try{checkpoint=JSON.parse(localStorage.cinderRun)}catch{}
+function remember(){
+ checkpoint={wave,kills,hard,charge,combo,p:{...p,wep:[...p.wep],cut:undefined}}
+ try{localStorage.cinderRun=JSON.stringify(checkpoint)}catch{}
+}
+function resume(){
+ let run=checkpoint
+ wave=run.wave-1;kills=run.kills;hard=run.hard;charge=run.charge;combo=run.combo;p=run.p;shake=lock=0
+ next(true)
+}
+function forget(){checkpoint=null;try{localStorage.removeItem('cinderRun')}catch{}}
+function save(){high=max(high,kills);rank=max(rank,min(10,F(high/15)));try{localStorage.cinder1=JSON.stringify([high,rank,wins,peak])}catch{}}
 function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
 function disk(x,y,r,col){for(let j=-F(r);j<=r;j++){let i=F(Math.sqrt(r*r-j*j));box(x-i,y+j,i*2+1,1,col)}}
 function line(x,y,a,b,col,n=1){let d=H(x-a,y-b)||1;for(let i=0;i<=d;i++)box(x+(a-x)*i/d,y+(b-y)*i/d,n,n,col)}
@@ -28,9 +40,10 @@ const art=[
 'b.....b.....b/bb...bgb...bb/bgb.bgggb.bgb/bgggggggggggb/.bwwwwwwwwwb./.bllbbgbbllb./.bbyybbbyybb./..blbbbbblb../.bwlggggglwb./bwllbgggbllwb/blblldgdllblb/bbldddddddlbb/.blllldllllb./blllddbddlllb/bbbb.....bbbb'
 ].map(s=>s.replaceAll(' ','b').split('/'))
 art.push('.......rrr.../......rgrgr../.....bwwwwb../.b...bwbywbg./bwb.bwwwwwbg./bwwbwwwggrb../.bwwgggggb.../.bwgwwwggb.../..bgggggb..../...bbbbb...../...g...g...../..gg..gg.....'.split('/'))
-const colors=[['#fffbdd','#879ec3'],['#ffbb90','#ce5059'],['#edb5ff','#8850dd'],['#a0ffea','#209f98'],['#ffc078','#b73d39'],['#ffc8fa','#d44e93'],['#ceff72','#63913c'],['#fff2bc','#9355ba']]
+const colors=[['#fffbdd','#879ec3'],['#ffbb90','#ce5059'],['#edb5ff','#8850dd'],['#a0ffea','#209f98'],['#ffc078','#b73d39'],['#ffc8fa','#d44e93'],['#ceff72','#63913c'],['#fff2bc','#9355ba'],[white,gold]]
 function sprite(i,x,y,z=1,flip=false,flash=false){
-let pal={b:ink,w:colors[i][0],l:colors[i][1],d:'#463863',g:gold,r:red,y:white}
+let [light,shade]=colors[i]??[white,gold]
+let pal={b:ink,w:light,l:shade,d:'#463863',g:gold,r:red,y:white}
 art[i].forEach((row,j)=>[...row].forEach((k,u)=>{if(pal[k])box(x+((flip?12-u:u)-6)*z,y+(j-art[i].length)*z,z,z,flash?white:pal[k])}))}
 function hero(x,y,z,dir=1,a=-.8,id=0){
 for(let i=0;i<18;i++)box(x-dir*i*z,y-(7+i*.23+S(time*6+i*.4))*z,z,(i<13?3:2)*z,i<10?red:'#df304e')
@@ -92,7 +105,7 @@ const perks=[
 ['Second Wind','+30 max health / full heal',()=>p.hp=p.max+=30],
 ['Vampire','Heal 1 per kill',()=>p.drain++],
 ['Afterburn','Dash leaves a blast',()=>p.fire+=42],
-['Lucky Seven','+15 percent critical chance',()=>p.crit+=.15],
+['Lucky Seven','+15 percent critical chance',()=>p.crit=min(1,p.crit+.15)],
 ['Time Warp','Slower enemy bullets',()=>p.slow*=.74],
 ['Hot Wheels','Faster moves / faster dash recharge',()=>{p.speed+=13;p.delay*=.77}],
 ['Fury','Nova charges 60 percent faster',()=>p.gain+=.6],
@@ -115,12 +128,12 @@ let b=i=>gp?.buttons[i]?.pressed,k=(...x)=>+x.some(v=>keys[v]||b(v)),axis=i=>gp?
 let x=k(15,'ArrowRight','KeyD')-k(14,'ArrowLeft','KeyA')||axis(0),y=k(13,'ArrowDown','KeyS')-k(12,'ArrowUp','KeyW')||axis(1)
 let l=H(x,y);if(l<.23)x=y=0;else{x/=l;y/=l}
 let u={x,y,aim:H(axis(2),axis(3))>.35?A(axis(3),axis(2)):null,
-yes:k(0,'Enter','Space'),hit:k(7,2,'KeyJ','Space'),dash:k(0,1,6,'ShiftLeft','KeyK'),swap:k(5,3,'KeyQ'),nova:k(4,'KeyL'),pause:k(9,'Escape','KeyP'),mute:k(8,'KeyM'),left:x<-.6,up:y<-.6,right:x>.6,down:y>.6}
+resume:k(2,'KeyR'),yes:k(0,'Enter','Space'),hit:k(7,2,'KeyJ','Space'),dash:k(0,1,6,'ShiftLeft','KeyK'),swap:k(5,3,'KeyQ'),nova:k(4,'KeyL'),pause:k(9,'Escape','KeyP'),mute:k(8,'KeyM'),left:x<-.6,up:y<-.6,right:x>.6,down:y>.6}
 let tap=t=>u[t]&&!prev[t];if(tap('mute'))muted=!muted
 if(lock<=0){
 if(mode==='fight'){if(tap('pause'))mode='pause';else fight(u,tap)}
 else if(mode==='pause'){if(tap('pause')||tap('yes'))mode='fight';else if(tap('swap'))mode='home'}
-else if(mode==='home'){if(tap('swap'))hard=!hard;if(tap('yes'))begin()}
+else if(mode==='home'){if(tap('swap'))hard=!hard;if(checkpoint&&tap('resume'))resume();else if(tap('yes'))begin()}
 else if(mode==='pick'||mode==='loot'){
 let step=mode==='pick'?4:1
 let diff=(tap('right')?1:tap('down')?step:0)-(tap('left')?1:tap('up')?step:0)
@@ -137,16 +150,18 @@ lock=0;
 let hp=100+rank*3
 p={x:240,y:147,hp,max:hp,speed:107,delay:.91,face:1,ang:-.7,slot:0,rate:1,pow:1,guard:1,slow:1,gain:1,crit:.09,drain:0,fire:0}
 wave=kills=charge=chain=ttl=shake=choice=combo=0;offers=weapons;mode='pick';sound(220,880,.4)}
-function next(){
-bonus=false;slowmo=0;hazards=[];wave++;mode='fight';foes=[];shots=[];fx=[];items=[];spawn=.1;stock=wave%4?7+wave*3:wave
-Object.assign(p,{x:240,y:148,inv:1,cd:0,dash:0,wait:0,hp:min(p.max,p.hp+10)})
+function next(restoring=false){
+bonus=false;slowmo=0;hazards=[];wave++;stage=(wave-1)%12+1;depth=F((wave-1)/12)
+mode='fight';foes=[];shots=[];fx=[];items=[];spawn=.1;stock=wave%4?min(42,7+wave*3):min(16,wave)
+Object.assign(p,{x:240,y:148,inv:1,cd:0,dash:0,wait:0,hp:restoring?p.hp:min(p.max,p.hp+10)})
 if(!(wave%4))enemy(7,240,74)
-ttl=0;chain=0;elapsed=0}
+ttl=0;chain=0;elapsed=0;peak=max(peak,wave);save();remember()}
 let bonus=false,slowmo=0,hazards=[],elapsed=0,dt=1/60
 function enemy(i,x,y){
 if(!x){do{x=22+R()*436;y=54+R()*188}while(H(x-p.x,y-p.y)<140)}
-let hp=[0,40,22,39,100,35,61,320+wave*55][i]*(1+wave*.103)*(hard?1.32:1)
-foes.push({i,x,y,hp,max:hp,r:i===7?16:8,wait:.6+R(),born:.55,speed:[0,38,70,30,29,39,47,33][i]+wave*2.35,flash:0,freeze:0,wind:0,rush:0,seed:R()*6,poison:0})}
+let level=min(wave,12)
+let hp=[0,40,22,39,100,35,61,320+level*55][i]*(1+level*.103)*(1+max(0,wave-12)*.075)*(hard?1.32:1)
+foes.push({i,x,y,hp,max:hp,r:i===7?16:8,wait:.6+R(),born:.55,speed:[0,38,70,30,29,39,47,33][i]+min(18,wave)*2.35,flash:0,freeze:0,wind:0,rush:0,seed:R()*6,poison:0})}
 const dist=(a,b)=>H(a.x-b.x,a.y-b.y),angle=(a,b)=>A(b.y-a.y,b.x-a.x)
 function confine(e){e.x=min(458,max(22,e.x));e.y=min(243,max(e.i===7?68:52,e.y))}
 function sparks(e,col,n=8){
@@ -161,9 +176,9 @@ fx.push({x:e.x+R()*10-5,y:e.y-10,t:.38,vy:-40,text:d,col:crit?gold:white})
 charge=min(100,charge+1.4*p.gain)
 if(e.hp<=0){kills++;chain++;ttl=2.6;p.hp=min(p.max,p.hp+p.drain);charge=min(100,charge+3*p.gain)
 if(e.i===8){charge=100;p.hp=min(p.max,p.hp+30);fx.push({x:240,y:100,t:1.2,text:'GOLDEN HEN / +30 HP + FULL NOVA',col:gold});sound(500,1500,.4)}
-sparks(e,e.i===8?gold:colors[e.i][0],18);sound(270+chain*18,90,.16);if(R()<.045||e.i===7)items.push({x:e.x,y:e.y})
+sparks(e,colors[e.i]?.[0]??gold,18);sound(270+chain*18,90,.16);if(R()<.045||e.i===7)items.push({x:e.x,y:e.y})
 if(e.i===6)for(let j=0;j<6;j++)shoot(e,j*tau/6,61,-1,8,red)}}
-function hurt(d){if(p.inv>0||p.hp<=0)return;p.inv=.61;shake=4;chain=0;sparks(p,red,15);p.hp-=Math.ceil(d*p.guard*(hard?1.45:1));sound(145,36,.26,.12,'sawtooth')}
+function hurt(d){if(p.inv>0||p.hp<=0)return;p.inv=.61;shake=4;chain=0;sparks(p,red,15);p.hp-=Math.ceil(d*p.guard*(1+max(0,wave-12)*.045)*(hard?1.45:1));sound(145,36,.26,.12,'sawtooth')}
 function shoot(e,a,v,i,d,col){shots.push({x:e.x,y:e.y,a,v,i,d,col,life:i===2?.41:5,age:0,hit:new Set()})}
 function blast(e,r,d,col){ring(e,r,col);shake=2;for(let f of foes)if(dist(f,e)<r+f.r)damage(f,d,angle(e,f),10)}
 function attack(i,a){
@@ -189,22 +204,22 @@ if(i===8){
 if(i===2)a+=S(time*6+e.seed)*.65
 if(i===3||i===5||i===7){
 if(i!==7&&l<146&&e.wait>.82)a+=l<85?2.45:1.55
-if(i===7&&wave>=8){
+if(i===7&&stage>=8){
  e.spell=(e.spell??2.3)-dt
  if(e.spell<=0){
-  e.spell=wave===8?3.2:2.55
-  if(wave===8){
+  e.spell=stage===8?3.2:2.55
+  if(stage===8){
    for(let j=0;j<9;j++)if(Math.abs(p.x-(40+j*50))>22)shoot({x:40+j*50,y:38},Math.PI/2,80,-1,12,red)
   }else{
    for(let j=-2;j<=2;j++)hazards.push({x:max(21,min(460,p.x+j*42)),y:p.y,t:.87})
   }
  }
 }
-if(e.wait<=0){let n=i===3?1:i===5?3:6+wave/2
+if(e.wait<=0){let n=i===3?1:i===5?3:6+stage/2+min(4,depth)
 let lead=wave>=4&&R()<.55?angle(e,{x:p.x+p.vx*.57,y:p.y+p.vy*.57}):angle(e,p)
-for(let j=0;j<n;j++)shoot(e,lead+(i===7?j*tau/n:(j-(n-1)/2)*.34),i===7?82+wave*3:92+wave*2,-1,11,red)
+for(let j=0;j<n;j++)shoot(e,lead+(i===7?j*tau/n:(j-(n-1)/2)*.34),i===7?82+min(16,wave)*3:92+min(16,wave)*2,-1,11,red)
 e.wait=i===7?(e.hp<e.max/2?.81:1.27):2.1;sound(290,130)}}
-if(i===4||i===7&&wave!==8){
+if(i===4||i===7&&stage!==8){
 if(e.rush>0){a=e.dir;speed=240;e.rush-=dt}
 else if(e.wind>0){speed=0;e.wind-=dt;if(e.wind<=0)e.rush=.43}
 else if(l<155&&(!e.cool||e.cool<=0)){e.dir=a;e.wind=.68;e.cool=3;speed=0}
@@ -254,10 +269,13 @@ items=items.filter(h=>{if(dist(h,p)>15||p.hp>=p.max)return true;p.hp=min(p.max,p
 for(let f of fx){f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;f.t-=dt}fx=fx.filter(f=>f.t>0)
 if(p.hp<=0||!foes.length&&!stock){
 lock=.36
-if(p.hp<=0)mode='lost'
-else if(wave===12){mode='won';wins++}
-else{mode='loot';choice=0;offers=[]
-while(offers.length<3){let id=F(R()*10);if(!offers.includes(id))offers.push(id)}
+if(p.hp<=0){mode='lost';forget()}
+else{if(stage===12)wins++
+mode='loot';choice=0;offers=[]
+// Retire capped perks so late rewards stay useful.
+let pool=[true,p.rate<3,true,p.drain<4,true,p.crit<.97,p.slow>.44,p.speed<159,p.gain<3,p.guard>.28]
+ .flatMap((available,i)=>available?[i]:[])
+while(offers.length<3)offers.push(pool.splice(F(R()*pool.length),1)[0])
 let i;do{i=F(R()*8)}while(p.wep.includes(i));offers.push(10+i);sound(440,1320,.44)}
 save()}}
 function bar(x,y,w,val,col){box(x,y,w,5,'#433250');box(x,y,w*max(0,min(1,val)),5,col);box(x,y,w*max(0,min(1,val)),1,'#ffffff55')}
@@ -267,15 +285,16 @@ g.drawImage(sky,0,0)
 hero(274,191+Math.round(S(time*4)),3,1,-.8)
 for(let i=0;i<62;i++)box((i*57+time*16)%480,217-(i*131+time*23)%208,2,1,i%2?gold:red)
 if(mode==='home'){
-txt('ASHES OF THE SUN',13,gold)
+txt('ASHES OF THE SUN  /  ENDLESS',13,gold)
 for(let j=5;j>=0;j--)txt('CINDERWAKE',30+j,[white,gold,'#e76042','#ab2843',ink,ink][j],6)
-txt('BEST  '+high+'    /    RANK  '+rank+'    /    WINS  '+wins,82,ink)
-panel(147,210,186,26,gold);txt('> BEGIN RUN <',216,S(time*4)>0?gold:white,2)
+txt('BEST WAVE '+peak+'   /   KILLS '+high+'   /   RANK '+rank,82,ink)
+if(checkpoint){panel(148,185,184,19,ice);txt((pad?'X':'R')+'  RESUME WAVE '+checkpoint.wave+(checkpoint.hard?'  HARD':''),191,ice)}
+panel(147,210,186,26,gold);txt(checkpoint?'> NEW RUN <':'> BEGIN RUN <',216,S(time*4)>0?gold:white,2)
 txt((pad?'A  START     Y':'ENTER  START     Q')+'  MODE / '+(hard?'NIGHTMARE':'NORMAL'),244,white)
 txt(pad?'GAMEPAD CONNECTED':'PRESS A ON GAMEPAD TO CONNECT',258,ice)
 return}}
 else{
-g.save();g.translate(F((R()-.5)*shake),F((R()-.5)*shake));g.drawImage(arenas[F((wave-1)/4)],0,0)
+g.save();g.translate(F((R()-.5)*shake),F((R()-.5)*shake));g.drawImage(arenas[F((stage-1)/4)],0,0)
 for(let h of hazards){disk(h.x,h.y,27,'#fe335e55');disk(h.x,h.y,27-h.t*29,'#ff553788');txt('!',h.y-4,white,1,h.x)}
 for(let h of items){disk(h.x,h.y,6,red);box(h.x-1,h.y-4,3,9,white);box(h.x-4,h.y-1,9,3,white)}
 for(let e of foes){
@@ -285,13 +304,13 @@ if(i===8)txt('BONUS '+Math.ceil(e.escape),y-26,gold,1,x)
 if(e.wind>0)line(x,y,x+103*C(e.dir),y+103*S(e.dir),red,2)
 box(x-r,y+4,r*2,4,ink);sprite(i,x,y+6+S(time*8+e.seed)*2,i===7?2:1,x>p.x,e.flash>0)
 if(i===7){
-let accent=[red,ice,gold][wave/4-1]
+let accent=[red,ice,gold][stage/4-1]
 for(let j=-1;j<=1;j+=2){
  line(x+j*10,y-4,x+j*19,y-20,accent,2)
- if(wave===8)disk(x+j*20,y-22+S(time*5)*3,4,ice)
- if(wave===12)for(let k=0;k<4;k++)line(x+j*9,y-5+k*3,x+j*(28-k*3),y-23+k*6,gold,2)
+ if(stage===8)disk(x+j*20,y-22+S(time*5)*3,4,ice)
+ if(stage===12)for(let k=0;k<4;k++)line(x+j*9,y-5+k*3,x+j*(28-k*3),y-23+k*6,gold,2)
 }
-box(x-9,y-14,4,2,[red,ice,gold][wave/4-1]);bar(169,33,142,e.hp/e.max,red)}
+box(x-9,y-14,4,2,[red,ice,gold][stage/4-1]);bar(169,33,142,e.hp/e.max,red)}
 else if(e.hp<e.max)bar(x-8,y-15,16,e.hp/e.max,e.freeze>0?ice:e.poison>0?'#abff72':red)}
 box(p.x-8,p.y+6,16,4,ink)
 if(p.inv>0&&F(time*14)%2)g.globalAlpha=.55
@@ -309,11 +328,11 @@ box(0,0,480,26,ink)
 txt('HP '+max(0,p.hp)+'/'+p.max,4,white,1,8,1);bar(8,15,86,p.hp/p.max,red)
 txt('DASH',4,lav,1,125);bar(105,15,40,1-p.wait/p.delay,ice)
 txt('NOVA',4,charge>=100?gold:lav,1,177);bar(156,15,42,charge/100,gold)
-txt('WAVE '+wave+'/12',4,white,1,244);txt(kills+' KILLS',15,gold,1,244)
+txt('WAVE '+wave,4,white,1,244);txt(kills+' KILLS',15,gold,1,244)
 txt(weapons[p.wep[p.slot]][0],4,ice,1,339);txt(weapons[p.wep[1-p.slot]][0],15,lav,1,339)
 txt(chain>=3?'X'+chain+' STREAK':stock+foes.length+' LEFT',9,chain>=3?gold:white,1,436)
 box(0,256,480,14,ink);txt(pad?'RT ATTACK   A DASH   Y SWAP   LB NOVA   START PAUSE':'J ATTACK   K DASH   Q SWAP   L NOVA   ESC PAUSE',260,lav)
-if(elapsed<1.6){panel(153,64,174,21,gold);txt(wave%4?['SUNSET SHRINE','JADE HOLLOW','BLOOD KEEP'][F(wave/4)]:['THE USURPER','THE DROWNED KING','THE LAST SUN'][wave/4-1],71,gold)}
+if(elapsed<1.6){panel(153,64,174,21,gold);txt(wave%4?['SUNSET SHRINE','JADE HOLLOW','BLOOD KEEP'][F(stage/4)]:['THE USURPER','THE DROWNED KING','THE LAST SUN'][stage/4-1],71,gold)}
 if(mode==='fight'){
 if(wave===1&&elapsed<5)txt(pad?'LEFT STICK MOVE   HOLD RT TO ATTACK':'WASD MOVE   HOLD J TO ATTACK',232,white)
 return}}
@@ -321,7 +340,7 @@ box(0,0,480,270,'#09081bd9')
 if(mode==='pick'||mode==='loot'){
 let pick=mode==='pick'
 txt(pick?'CHOOSE YOUR WEAPON':'WAVE '+wave+' CLEARED',26,gold,3)
-txt(pick?'CLEAR 12 WAVES / DEFEAT THE THREE KINGS':'TAKE ONE REWARD   /   +10 HP NEXT WAVE',61,white)
+txt(pick?'ENDLESS RUN   /   BOSS EVERY FOUR WAVES':stage===12?'THREE KINGS DOWN   /   CYCLE '+(depth+2)+' BEGINS':'TAKE ONE REWARD   /   +10 HP NEXT WAVE',61,white)
 offers.forEach((v,i)=>{
 let x=40+(i%4)*101,y=(pick?83:108)+F(i/4)*51,id=pick?i:v-10,col=id>=0?weapons[id][4]:purple
 panel(x,y,96,44,i===choice?gold:'#564b78')
@@ -347,12 +366,12 @@ txt(pad?'D-PAD SELECT    A CONFIRM':'ARROWS SELECT    ENTER CONFIRM',241,gold)
 }else if(mode==='pause'){
 txt('PAUSED',38,gold,3)
 ;[pad?'LEFT STICK MOVE   RIGHT STICK AIM AND FIRE':'WASD MOVE   HOLD J TO AUTO-AIM AND ATTACK',pad?'RT AUTO-ATTACK    A DASH THROUGH ENEMIES':'K DASH THROUGH ENEMIES    Q SWAP WEAPON',pad?'Y SWAP    LB NOVA WHEN FULL':'L NOVA WHEN FULL','CHAIN KILLS FOR UP TO 30 PERCENT EXTRA DAMAGE','DASH THROUGH RED SHOTS TO DODGE', (pad?'BACK':'M')+' SOUND '+(muted?'OFF':'ON')].forEach((s,i)=>txt(s,86+i*19,i<3?white:ice))
-txt(pad?'START RESUME    Y END RUN':'ESC RESUME    Q END RUN',230,gold)}
+txt(pad?'START RESUME    Y TITLE':'ESC RESUME    Q TITLE',230,gold)}
 else{
-txt(mode==='won'?'DAWN RETURNS':'ASH TO ASH',60,gold,3)
+txt('ASH TO ASH',60,gold,3)
 txt('WAVE '+wave+'    /    '+kills+' KILLS',112,white,2)
 txt('BEST '+high+'   /   RANK '+rank+'   /   +'+rank*3+' STARTING HP',149,ice)
-txt(mode==='won'?'THE SUN WILL RISE AGAIN.':'EVERY 15 BEST KILLS EARNS A RANK UP TO 10',174,lav)
+txt('BEST WAVE '+peak+'   /   FULL CYCLES '+F((wave-1)/12),174,lav)
 txt(pad?'A RETRY    Y TITLE':'ENTER RETRY    Q TITLE',221,gold)}}
 let last=0,acc=0
 function frame(t){let step=min(.1,(t-last)/1000);last=t;acc+=step*(slowmo>0&&mode==='fight'?.38:1);slowmo-=step
