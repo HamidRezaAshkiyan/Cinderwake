@@ -2,7 +2,7 @@
 
 An offline pixel-art arena RPG. Survive endless waves, beat a king every fourth wave and chase the golden hen if you dare. Every twelve waves the three arenas repeat with tougher enemies.
 
-**[Download the latest game](https://github.com/HamidRezaAshkiyan/Cinderwake/releases/latest)**
+**[Play in your browser](https://hamidrezaashkiyan.github.io/Cinderwake/)** · **[Download the latest game](https://github.com/HamidRezaAshkiyan/Cinderwake/releases/latest)**
 
 ## Play on a Mac
 
